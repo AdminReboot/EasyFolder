@@ -47,6 +47,9 @@ internal sealed class PaneControl : UserControl
     private bool updatingTabWidth;
     private long lastStripClickTick;
     private Point lastStripClickPoint;
+    private int dragIndex = -1;
+    private Point dragStart;
+    private bool dragging;
 
     public event EventHandler? StateChanged;
     public event Action<string, string>? AddFavoriteRequested;
@@ -60,6 +63,17 @@ internal sealed class PaneControl : UserControl
         tabs.DrawItem += DrawTab;
         tabs.MouseUp += TabsMouseUp;
         tabs.MouseDown += TabsMouseDown;
+        tabs.MouseMove += TabsMouseMove;
+        tabs.MouseCaptureChanged += (_, _) =>
+        {
+            // Mất chuột giữa chừng (Alt+Tab, hộp thoại bật lên...) thì dừng kéo. Giữ cờ dragging
+            // tới MouseUp/MouseDown kế tiếp để lần nhả chuột không bị hiểu là bấm nút ✕.
+            if (dragging && !tabs.Capture)
+            {
+                dragIndex = -1;
+                tabs.Cursor = Cursors.Default;
+            }
+        };
         tabs.Resize += (_, _) => UpdateTabWidth();
         // Bấm đúp mặc định chỉ chọn một từ; ở đây cần cả đường dẫn để sao chép.
         address.MouseDoubleClick += (_, _) => BeginInvoke(address.SelectAll);
@@ -120,6 +134,52 @@ internal sealed class PaneControl : UserControl
     {
         if (tabs.TabCount < 2) return;
         tabs.SelectedIndex = (tabs.SelectedIndex + step + tabs.TabCount) % tabs.TabCount;
+    }
+
+    /// <summary>Chọn tab thứ <paramref name="index"/>; -1 là tab cuối.</summary>
+    public void SelectTab(int index)
+    {
+        if (index < 0) index = tabs.TabCount - 1;
+        if (index < tabs.TabCount) tabs.SelectedIndex = index;
+    }
+
+    /// <summary>Dời tab đang chọn sang trái (-1) hoặc phải (+1).</summary>
+    public void MoveActiveTab(int step)
+    {
+        int from = tabs.SelectedIndex;
+        MoveTab(from, Math.Clamp(from + step, 0, tabs.TabCount - 1));
+    }
+
+    /// <summary>
+    /// Đổi chỗ tab bằng cách chuyển các FolderView giữa các trang thay vì gỡ/chèn TabPage:
+    /// gỡ trang đang chọn làm TabControl tự nhảy sang tab khác và nạp lại lung tung.
+    /// </summary>
+    private void MoveTab(int from, int to)
+    {
+        if (from == to || from < 0 || to < 0 || from >= tabs.TabCount || to >= tabs.TabCount) return;
+
+        var views = tabs.TabPages.Cast<TabPage>().Select(p => (FolderView)p.Tag!).ToList();
+        var moving = views[from];
+        views.RemoveAt(from);
+        views.Insert(to, moving);
+
+        tabs.SuspendLayout();
+        for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++)
+        {
+            var page = tabs.TabPages[i];
+            page.Tag = views[i];
+            page.Controls.Add(views[i]);
+            ApplyTitle(page, views[i]);
+        }
+        tabs.ResumeLayout();
+
+        if (tabs.SelectedIndex != to) tabs.SelectedIndex = to;
+        else
+        {
+            LoadActive();
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        tabs.Invalidate();
     }
 
     public void Navigate(string path) => ActiveView?.Navigate(path, true);
@@ -226,7 +286,11 @@ internal sealed class PaneControl : UserControl
         var page = new TabPage { Tag = view, UseVisualStyleBackColor = true };
         page.Controls.Add(view);
         ApplyTitle(page, view);
-        view.Changed += (_, _) => ViewChanged(page, view);
+        // Kéo thả tab chuyển view sang trang khác nên tra trang hiện tại lúc nhận sự kiện.
+        view.Changed += (_, _) =>
+        {
+            if (view.Parent is TabPage current) ViewChanged(current, view);
+        };
         tabs.TabPages.Add(page);
         UpdateTabWidth();
         if (select)
@@ -337,6 +401,11 @@ internal sealed class PaneControl : UserControl
     // có thể tới dưới dạng bấm thường hoặc bấm đúp tuỳ lớp cửa sổ, cả hai đều qua MouseDown).
     private void TabsMouseDown(object? sender, MouseEventArgs e)
     {
+        dragging = false;
+        int hit = TabIndexAt(e.Location);
+        dragIndex = e.Button == MouseButtons.Left && hit >= 0 && !CloseRect(tabs.GetTabRect(hit)).Contains(e.Location) ? hit : -1;
+        dragStart = e.Location;
+
         bool onEmptyStrip = e.Button == MouseButtons.Left && tabs.TabCount > 0
                             && e.Y <= tabs.GetTabRect(0).Bottom && TabIndexAt(e.Location) < 0;
         if (!onEmptyStrip)
@@ -362,6 +431,36 @@ internal sealed class PaneControl : UserControl
         }
     }
 
+    // Kéo một tab sang trái/phải để đổi chỗ, tab đi theo chuột như trình duyệt.
+    private void TabsMouseMove(object? sender, MouseEventArgs e)
+    {
+        if (dragIndex < 0 || e.Button != MouseButtons.Left) return;
+
+        if (!dragging)
+        {
+            Size slop = SystemInformation.DragSize;
+            if (Math.Abs(e.X - dragStart.X) <= slop.Width && Math.Abs(e.Y - dragStart.Y) <= slop.Height) return;
+            dragging = true;
+            tabs.Capture = true;
+            tabs.Cursor = Cursors.SizeWE;
+        }
+
+        // Chỉ xét theo chiều ngang để kéo lệch lên/xuống khỏi dải tab vẫn đổi chỗ được.
+        Rectangle first = tabs.GetTabRect(0);
+        Rectangle last = tabs.GetTabRect(tabs.TabCount - 1);
+        int x = Math.Clamp(e.X, first.Left, last.Right - 1);
+        int target = TabIndexAt(new Point(x, first.Top + first.Height / 2));
+        if (target < 0 || target == dragIndex) return;
+
+        // Chỉ đổi khi chuột đã qua nửa tab đích, tránh tab nhảy qua lại khi tab rộng khác nhau.
+        Rectangle t = tabs.GetTabRect(target);
+        int mid = t.Left + t.Width / 2;
+        if (target > dragIndex ? x < mid : x > mid) return;
+
+        MoveTab(dragIndex, target);
+        dragIndex = target;
+    }
+
     private int TabIndexAt(Point p)
     {
         for (int i = 0; i < tabs.TabCount; i++)
@@ -374,6 +473,17 @@ internal sealed class PaneControl : UserControl
 
     private void TabsMouseUp(object? sender, MouseEventArgs e)
     {
+        if (dragging)
+        {
+            // Vừa kéo xong: đừng hiểu nhầm lần nhả chuột trên nút ✕ là đóng tab.
+            dragging = false;
+            dragIndex = -1;
+            tabs.Capture = false;
+            tabs.Cursor = Cursors.Default;
+            return;
+        }
+        dragIndex = -1;
+
         int index = TabIndexAt(e.Location);
         if (index < 0) return;
 

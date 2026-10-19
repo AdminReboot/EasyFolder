@@ -32,6 +32,13 @@ Easy Folder xử lý khác:
 | Bấm đúp ô đường dẫn | Chọn toàn bộ đường dẫn |
 | Ctrl+W, chuột giữa lên tab | Đóng tab |
 | Ctrl+Tab / Ctrl+Shift+Tab | Chuyển tab |
+| Ctrl+1 … Ctrl+8 / Ctrl+9 | Chọn tab thứ 1…8 / tab cuối |
+| Kéo thả tab, Ctrl+Shift+PgUp / PgDn | Dời tab sang trái / phải |
+| Ctrl+Shift+N | Thư mục mới |
+| Ctrl+Alt+N | File văn bản mới (.txt) |
+| Ctrl+C / Ctrl+X / Ctrl+V | Sao chép / cắt / dán file (dán vào thư mục đang xem) |
+| Ctrl+Shift+C | Sao chép đường dẫn các mục đang chọn (hoặc thư mục đang xem) |
+| F2, Delete | Đổi tên, xoá |
 | Alt+← / Alt+→, nút bên hông chuột | Quay lại / tiến tới |
 | Alt+↑ | Lên thư mục cha |
 | Ctrl+L, Alt+D, F4 | Tới ô địa chỉ |

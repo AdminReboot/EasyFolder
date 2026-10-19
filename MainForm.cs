@@ -436,6 +436,21 @@ internal sealed class MainForm : Form, IMessageFilter
             if (dlg.ShowDialog(this) == DialogResult.OK) activePane?.Navigate(dlg.SelectedPath);
         }));
         miTab.DropDownItems.Add(Item("Tới ô địa chỉ", "Ctrl+L", () => activePane?.FocusAddress()));
+        miTab.DropDownItems.Add(new ToolStripSeparator());
+        miTab.DropDownItems.Add(Item("Dời tab sang trái", "Ctrl+Shift+PgUp", () => activePane?.MoveActiveTab(-1)));
+        miTab.DropDownItems.Add(Item("Dời tab sang phải", "Ctrl+Shift+PgDn", () => activePane?.MoveActiveTab(1)));
+
+        var miEdit = new ToolStripMenuItem("T&hao tác");
+        miEdit.DropDownItems.Add(Item("Thư mục mới", "Ctrl+Shift+N", () => activePane?.ActiveView?.CreateNew(true)));
+        miEdit.DropDownItems.Add(Item("File văn bản mới", "Ctrl+Alt+N", () => activePane?.ActiveView?.CreateNew(false)));
+        miEdit.DropDownItems.Add(new ToolStripSeparator());
+        miEdit.DropDownItems.Add(Item("Cắt", "Ctrl+X", () => activePane?.ActiveView?.InvokeVerb("cut")));
+        miEdit.DropDownItems.Add(Item("Sao chép", "Ctrl+C", () => activePane?.ActiveView?.InvokeVerb("copy")));
+        miEdit.DropDownItems.Add(Item("Dán", "Ctrl+V", () => activePane?.ActiveView?.InvokeVerb("paste", true)));
+        miEdit.DropDownItems.Add(Item("Sao chép đường dẫn", "Ctrl+Shift+C", CopyPaths));
+        miEdit.DropDownItems.Add(new ToolStripSeparator());
+        miEdit.DropDownItems.Add(Item("Đổi tên", "F2", () => activePane?.ActiveView?.InvokeVerb("rename")));
+        miEdit.DropDownItems.Add(Item("Xoá", "Delete", () => activePane?.ActiveView?.InvokeVerb("delete")));
 
         var miOptions = new ToolStripMenuItem("&Tuỳ chọn");
         var miStartup = new ToolStripMenuItem("Khởi động cùng Windows") { Checked = IsStartupEnabled() };
@@ -460,7 +475,7 @@ internal sealed class MainForm : Form, IMessageFilter
         miHelp.DropDownItems.Add(Item("Kiểm tra cập nhật…", null, () => _ = CheckForUpdateAsync(false)));
         miHelp.DropDownItems.Add(new ToolStripMenuItem($"Phiên bản {Updater.Current}") { Enabled = false });
 
-        menu.Items.AddRange(new ToolStripItem[] { miSession, miLayout, miFavorites, miTab, miOptions, miHelp });
+        menu.Items.AddRange(new ToolStripItem[] { miSession, miLayout, miFavorites, miTab, miEdit, miOptions, miHelp });
     }
 
     private static ToolStripMenuItem Item(string text, string? shortcut, Action onClick)
@@ -574,6 +589,13 @@ internal sealed class MainForm : Form, IMessageFilter
             "Ctrl+T\t\tTab mới (cùng thư mục đang xem)\n" +
             "Ctrl+W\t\tĐóng tab (hoặc bấm chuột giữa lên tab)\n" +
             "Ctrl+Tab\t\tChuyển tab\n" +
+            "Ctrl+1 … Ctrl+9\tChọn tab thứ 1…8 / tab cuối\n" +
+            "Ctrl+Shift+PgUp/PgDn\tDời tab sang trái / phải (hoặc kéo thả tab)\n" +
+            "Ctrl+Shift+N\tThư mục mới\n" +
+            "Ctrl+Alt+N\tFile văn bản mới (.txt)\n" +
+            "Ctrl+C / X / V\tSao chép / cắt / dán file\n" +
+            "Ctrl+Shift+C\tSao chép đường dẫn\n" +
+            "F2, Delete\tĐổi tên, xoá\n" +
             "Alt+← / Alt+→\tQuay lại / tiến tới (cũng dùng được nút bên hông chuột)\n" +
             "Alt+↑\t\tLên thư mục cha\n" +
             "Ctrl+L, Alt+D, F4\tTới ô địa chỉ\n" +
@@ -637,8 +659,9 @@ internal sealed class MainForm : Form, IMessageFilter
         {
             foreach (var pane in panes)
             {
-                if (pane.ActiveView is { } view && view.ContainsHwnd(m.HWnd))
-                    return view.TranslateAccelerator(ref m);
+                if (pane.ActiveView is not { } view || !view.ContainsHwnd(m.HWnd)) continue;
+                if (m.Msg == Native.WM_KEYDOWN && HandleFileShortcut(view, (Keys)(int)(long)m.WParam | ModifierKeys, m.HWnd)) return true;
+                return view.TranslateAccelerator(ref m);
             }
         }
         return false;
@@ -679,8 +702,42 @@ internal sealed class MainForm : Form, IMessageFilter
                 activePane.FocusAddress();
                 return true;
             case Keys.Control | Keys.S: SaveSession(false); return true;
+            case Keys.Control | Keys.Shift | Keys.PageUp: activePane.MoveActiveTab(-1); return true;
+            case Keys.Control | Keys.Shift | Keys.PageDown: activePane.MoveActiveTab(1); return true;
+            case Keys.Control | Keys.Shift | Keys.N: activePane.ActiveView?.CreateNew(true); return true;
+            case Keys.Control | Keys.Alt | Keys.N: activePane.ActiveView?.CreateNew(false); return true;
+            case Keys.Control | Keys.Shift | Keys.C: CopyPaths(); return true;
+            case >= (Keys.Control | Keys.D1) and <= (Keys.Control | Keys.D8):
+                activePane.SelectTab(keys - (Keys.Control | Keys.D1));
+                return true;
+            case Keys.Control | Keys.D9: activePane.SelectTab(-1); return true;
             default: return false;
         }
+    }
+
+    /// <summary>Sao chép/cắt/dán file khi danh sách file đang có focus (không phải ô đổi tên).</summary>
+    private static bool HandleFileShortcut(FolderView view, Keys keys, IntPtr focus)
+    {
+        var cls = new System.Text.StringBuilder(32);
+        Native.GetClassName(focus, cls, cls.Capacity);
+        if (cls.ToString() == "Edit") return false;
+
+        return keys switch
+        {
+            Keys.Control | Keys.C => view.InvokeVerb("copy"),
+            Keys.Control | Keys.X => view.InvokeVerb("cut"),
+            Keys.Control | Keys.V => view.InvokeVerb("paste", true),
+            _ => false,
+        };
+    }
+
+    private void CopyPaths()
+    {
+        if (activePane?.ActiveView is not { } view) return;
+        string[] paths = view.SelectedPaths();
+        if (paths.Length == 0) return;
+        try { Clipboard.SetText(string.Join(Environment.NewLine, paths)); }
+        catch { /* clipboard đang bị chương trình khác giữ */ }
     }
 }
 

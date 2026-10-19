@@ -228,6 +228,64 @@ internal sealed class FolderView : UserControl
         finally { Native.ILFree(pidl); }
     }
 
+    /// <summary>
+    /// Chạy một lệnh của menu chuột phải ("copy", "cut", "paste", "delete", "rename") trên các mục
+    /// đang chọn, hoặc trên nền thư mục khi <paramref name="background"/> (dán vào thư mục đang xem).
+    /// </summary>
+    public bool InvokeVerb(string verb, bool background = false)
+    {
+        if (IsWaiting || GetShellView() is not { } view) return false;
+        Guid iid = Native.IID_IContextMenu;
+        uint scope = background ? Native.SVGIO_BACKGROUND : Native.SVGIO_SELECTION;
+        if (view.GetItemObject(scope, ref iid, out object? obj) != 0 || obj is not IContextMenu menu) return false;
+
+        IntPtr hmenu = Native.CreatePopupMenu();
+        IntPtr verbPtr = Marshal.StringToHGlobalAnsi(verb);
+        try
+        {
+            // Một số menu chỉ nhận lệnh sau khi đã được dựng.
+            menu.QueryContextMenu(hmenu, 0, 1, 0x7FFF, Native.CMF_NORMAL | Native.CMF_CANRENAME);
+            var info = new Native.CMINVOKECOMMANDINFO
+            {
+                cbSize = Marshal.SizeOf<Native.CMINVOKECOMMANDINFO>(),
+                hwnd = host.Handle,
+                lpVerb = verbPtr,
+                nShow = Native.SW_SHOWNORMAL,
+            };
+            return menu.InvokeCommand(ref info) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(verbPtr);
+            Native.DestroyMenu(hmenu);
+            Marshal.ReleaseComObject(menu);
+        }
+    }
+
+    /// <summary>Đường dẫn đầy đủ của các mục đang chọn; chưa chọn gì thì là thư mục đang xem.</summary>
+    public string[] SelectedPaths()
+    {
+        if (!IsWaiting && GetShellView() is { } view)
+        {
+            Guid iid = Native.IID_IDataObject;
+            if (view.GetItemObject(Native.SVGIO_SELECTION, ref iid, out object? obj) == 0 && obj != null)
+            {
+                try
+                {
+                    var files = new DataObject(obj).GetFileDropList();
+                    if (files.Count > 0) return files.Cast<string>().ToArray();
+                }
+                catch { /* mục ảo (This PC, thư viện...) không có đường dẫn file */ }
+                finally { Marshal.ReleaseComObject(obj); }
+            }
+        }
+        return IsShellPath(TargetPath) ? Array.Empty<string>() : new[] { TargetPath };
+    }
+
     public bool ContainsHwnd(IntPtr hwnd) =>
         host.IsHandleCreated && (host.Handle == hwnd || Native.IsChild(host.Handle, hwnd));
 

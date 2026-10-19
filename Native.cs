@@ -36,10 +36,17 @@ internal static class Native
     public const uint FWF_NOWEBVIEW = 0x00010000;
     public const uint EBO_NOBORDER = 0x00000040;
     public const uint SVUIA_ACTIVATE_FOCUS = 2;
+    public const uint SVGIO_BACKGROUND = 0;
+    public const uint SVGIO_SELECTION = 1;
+    public const uint CMF_NORMAL = 0;
+    public const uint CMF_CANRENAME = 0x10;
+    public const int SW_SHOWNORMAL = 1;
 
     public static readonly Guid CLSID_ExplorerBrowser = new("71f96385-ddd6-48d3-a0c1-ae06e8b055fb");
     public static readonly Guid IID_IShellView = new("000214E3-0000-0000-C000-000000000046");
     public static readonly Guid IID_IFolderView = new("cde725b0-ccc9-4519-917e-325d72fab4ce");
+    public static readonly Guid IID_IContextMenu = new("000214e4-0000-0000-c000-000000000046");
+    public static readonly Guid IID_IDataObject = new("0000010e-0000-0000-c000-000000000046");
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
@@ -70,6 +77,29 @@ internal static class Native
         public uint time;
         public POINT pt;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CMINVOKECOMMANDINFO
+    {
+        public int cbSize;
+        public uint fMask;
+        public IntPtr hwnd;
+        public IntPtr lpVerb;
+        public IntPtr lpParameters;
+        public IntPtr lpDirectory;
+        public int nShow;
+        public uint dwHotKey;
+        public IntPtr hIcon;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr CreatePopupMenu();
+
+    [DllImport("user32.dll")]
+    public static extern bool DestroyMenu(IntPtr hMenu);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     public static extern int SHParseDisplayName(string pszName, IntPtr pbc, out IntPtr ppidl, uint sfgaoIn, out uint psfgaoOut);
@@ -141,7 +171,7 @@ internal interface IInputObject
     [PreserveSig] int TranslateAcceleratorIO(ref Native.MSG pMsg);
 }
 
-// Khai báo tới SelectItem. Các hàm "Unused" chỉ để giữ đúng thứ tự vtable, không được gọi.
+// Khai báo tới GetItemObject. Các hàm "Unused" chỉ để giữ đúng thứ tự vtable, không được gọi.
 [ComImport, Guid("000214E3-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IShellView
 {
@@ -157,6 +187,14 @@ internal interface IShellView
     [PreserveSig] int UnusedAddPropertySheetPages();
     [PreserveSig] int UnusedSaveViewState();
     [PreserveSig] int SelectItem(IntPtr pidlItem, uint uFlags);
+    [PreserveSig] int GetItemObject(uint uItem, ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object? ppv);
+}
+
+[ComImport, Guid("000214e4-0000-0000-c000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IContextMenu
+{
+    [PreserveSig] int QueryContextMenu(IntPtr hmenu, uint indexMenu, uint idCmdFirst, uint idCmdLast, uint uFlags);
+    [PreserveSig] int InvokeCommand(ref Native.CMINVOKECOMMANDINFO pici);
 }
 
 // Chỉ khai báo hai hàm đầu; các hàm phía sau trong vtable không dùng tới.
