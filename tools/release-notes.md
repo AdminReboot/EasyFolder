@@ -1,0 +1,1 @@
+- Ctrl+X làm mờ file vừa cắt, giống như khi chọn Cắt từ menu chuột phải.
