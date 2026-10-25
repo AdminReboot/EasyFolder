@@ -245,10 +245,12 @@ internal sealed class FolderView : UserControl
         {
             // Một số menu chỉ nhận lệnh sau khi đã được dựng.
             menu.QueryContextMenu(hmenu, 0, 1, 0x7FFF, Native.CMF_NORMAL | Native.CMF_CANRENAME);
+            // Lệnh "cut" báo cho cửa sổ này để làm mờ file: phải là cửa sổ danh sách file, không phải host.
+            if (view.GetWindow(out IntPtr viewHwnd) != 0 || viewHwnd == IntPtr.Zero) viewHwnd = host.Handle;
             var info = new Native.CMINVOKECOMMANDINFO
             {
                 cbSize = Marshal.SizeOf<Native.CMINVOKECOMMANDINFO>(),
-                hwnd = host.Handle,
+                hwnd = viewHwnd,
                 lpVerb = verbPtr,
                 nShow = Native.SW_SHOWNORMAL,
             };
