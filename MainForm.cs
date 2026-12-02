@@ -158,6 +158,7 @@ internal sealed class MainForm : Form, IMessageFilter
         if (e.Cancel) return;
         saveTimer.Stop();
         SaveNow();
+        FileClipboard.FlushIfOwned();
         Application.RemoveMessageFilter(this);
     }
 
@@ -444,9 +445,9 @@ internal sealed class MainForm : Form, IMessageFilter
         miEdit.DropDownItems.Add(Item("Thư mục mới", "Ctrl+Shift+N", () => activePane?.ActiveView?.CreateNew(true)));
         miEdit.DropDownItems.Add(Item("File văn bản mới", "Ctrl+Alt+N", () => activePane?.ActiveView?.CreateNew(false)));
         miEdit.DropDownItems.Add(new ToolStripSeparator());
-        miEdit.DropDownItems.Add(Item("Cắt", "Ctrl+X", () => activePane?.ActiveView?.InvokeVerb("cut")));
-        miEdit.DropDownItems.Add(Item("Sao chép", "Ctrl+C", () => activePane?.ActiveView?.InvokeVerb("copy")));
-        miEdit.DropDownItems.Add(Item("Dán", "Ctrl+V", () => activePane?.ActiveView?.InvokeVerb("paste", true)));
+        miEdit.DropDownItems.Add(Item("Cắt", "Ctrl+X", () => activePane?.ActiveView?.CopySelection(true)));
+        miEdit.DropDownItems.Add(Item("Sao chép", "Ctrl+C", () => activePane?.ActiveView?.CopySelection(false)));
+        miEdit.DropDownItems.Add(Item("Dán", "Ctrl+V", () => activePane?.ActiveView?.PasteHere()));
         miEdit.DropDownItems.Add(Item("Sao chép đường dẫn", "Ctrl+Shift+C", CopyPaths));
         miEdit.DropDownItems.Add(new ToolStripSeparator());
         miEdit.DropDownItems.Add(Item("Đổi tên", "F2", () => activePane?.ActiveView?.InvokeVerb("rename")));
@@ -724,9 +725,9 @@ internal sealed class MainForm : Form, IMessageFilter
 
         return keys switch
         {
-            Keys.Control | Keys.C => view.InvokeVerb("copy"),
-            Keys.Control | Keys.X => view.InvokeVerb("cut"),
-            Keys.Control | Keys.V => view.InvokeVerb("paste", true),
+            Keys.Control | Keys.C => view.CopySelection(false),
+            Keys.Control | Keys.X => view.CopySelection(true),
+            Keys.Control | Keys.V => view.PasteHere(),
             _ => false,
         };
     }

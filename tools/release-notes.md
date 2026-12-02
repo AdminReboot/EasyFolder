@@ -1,1 +1,3 @@
-- Ctrl+X làm mờ file vừa cắt, giống như khi chọn Cắt từ menu chuột phải.
+- Sao chép, cắt, dán file nhanh hơn hẳn: không còn đơ và con trỏ quay vài giây (nhất là trong thư mục Google Drive).
+- Sửa lỗi cắt rồi dán không chuyển được file.
+- Thêm nút Cắt, Sao chép, Dán trên mỗi khung; nút Làm mới chuyển sang nhóm nút bên phải; bỏ nút Yêu thích (vẫn còn trong menu Yêu thích).

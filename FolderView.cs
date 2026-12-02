@@ -268,6 +268,19 @@ internal sealed class FolderView : UserControl
         }
     }
 
+    /// <summary>Chép hoặc cắt các mục đang chọn lên clipboard.</summary>
+    public bool CopySelection(bool cut)
+    {
+        if (IsWaiting || GetShellView() is not { } view) return false;
+        Guid iid = Native.IID_IDataObject;
+        if (view.GetItemObject(Native.SVGIO_SELECTION, ref iid, out object? data) != 0 || data == null) return false;
+        if (view.GetWindow(out IntPtr viewHwnd) != 0) viewHwnd = IntPtr.Zero;
+        return FileClipboard.Put(data, cut, viewHwnd);
+    }
+
+    /// <summary>Dán file trên clipboard vào thư mục đang xem.</summary>
+    public bool PasteHere() => !IsWaiting && browser != null && !IsShellPath(TargetPath) && FileClipboard.Paste(TargetPath);
+
     /// <summary>Đường dẫn đầy đủ của các mục đang chọn; chưa chọn gì thì là thư mục đang xem.</summary>
     public string[] SelectedPaths()
     {

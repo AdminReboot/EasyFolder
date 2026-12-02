@@ -203,10 +203,10 @@ internal sealed class PaneControl : UserControl
     private void BuildBar()
     {
         bar.Height = S(32);
-        bar.ColumnCount = 10;
-        for (int i = 0; i < 4; i++) bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bar.ColumnCount = 12;
+        for (int i = 0; i < 3; i++) bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 5; i++) bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        for (int i = 0; i < 8; i++) bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var tips = new ToolTip();
@@ -230,13 +230,17 @@ internal sealed class PaneControl : UserControl
         bar.Controls.Add(Glyph("", "Quay lại (Alt+←)", GoBack), 0, 0);
         bar.Controls.Add(Glyph("", "Tiến tới (Alt+→)", GoForward), 1, 0);
         bar.Controls.Add(Glyph("", "Lên thư mục cha (Alt+↑)", GoUp), 2, 0);
-        bar.Controls.Add(Glyph("", "Làm mới (F5)", () => ActiveView?.RefreshView()), 3, 0);
 
         address.Margin = new Padding(S(4), S(4), S(4), S(4));
         address.AutoCompleteMode = AutoCompleteMode.Suggest;
         address.AutoCompleteSource = AutoCompleteSource.FileSystemDirectories;
         address.KeyDown += AddressKeyDown;
-        bar.Controls.Add(address, 4, 0);
+        bar.Controls.Add(address, 3, 0);
+
+        bar.Controls.Add(Glyph("", "Cắt (Ctrl+X)", () => ActiveView?.CopySelection(true)), 4, 0);
+        bar.Controls.Add(Glyph("", "Sao chép (Ctrl+C)", () => ActiveView?.CopySelection(false)), 5, 0);
+        bar.Controls.Add(Glyph("", "Dán (Ctrl+V)", () => ActiveView?.PasteHere()), 6, 0);
+        bar.Controls.Add(Glyph("", "Làm mới (F5)", () => ActiveView?.RefreshView()), 7, 0);
 
         var viewMenu = new ContextMenuStrip();
         foreach (var (name, mode) in ViewModes)
@@ -249,12 +253,11 @@ internal sealed class PaneControl : UserControl
         };
         Button? viewButton = null;
         viewButton = Glyph("", "Kiểu hiển thị", () => viewMenu.Show(viewButton!, new Point(0, viewButton!.Height)));
-        bar.Controls.Add(viewButton, 5, 0);
+        bar.Controls.Add(viewButton, 8, 0);
 
-        bar.Controls.Add(Glyph("", "Thư mục mới", () => ActiveView?.CreateNew(true)), 6, 0);
-        bar.Controls.Add(Glyph("", "File văn bản mới (.txt)", () => ActiveView?.CreateNew(false)), 7, 0);
-        bar.Controls.Add(Glyph("", "Thêm thư mục này vào Yêu thích", RequestAddFavorite), 8, 0);
-        bar.Controls.Add(Glyph("", "Tab mới (Ctrl+T)", () => NewTab()), 9, 0);
+        bar.Controls.Add(Glyph("", "Thư mục mới (Ctrl+Shift+N)", () => ActiveView?.CreateNew(true)), 9, 0);
+        bar.Controls.Add(Glyph("", "File văn bản mới (Ctrl+Alt+N)", () => ActiveView?.CreateNew(false)), 10, 0);
+        bar.Controls.Add(Glyph("", "Tab mới (Ctrl+T)", () => NewTab()), 11, 0);
     }
 
     private void BuildTabMenu()
